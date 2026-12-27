@@ -1,0 +1,189 @@
+question_number,question,answer,sql_query
+1,Total cleaned delivered orders,delivered_orders: 316981,"SELECT COUNT(*) AS delivered_orders
+        FROM cleaned_orders"
+2,Net GMV by city since launch,"city_rank: 1, city: Bengaluru, net_gmv: 32123771.74 | city_rank: 2, city: Mumbai, net_gmv: 29164027.49 | city_rank: 3, city: Gurugram, net_gmv: 17017372.66 | city_rank: 4, city: Hyderabad, net_gmv: 16815852.52","SELECT
+            RANK() OVER (
+                ORDER BY SUM(net_gmv) DESC
+            ) AS city_rank,
+            city,
+            ROUND(SUM(net_gmv), 2) AS net_gmv
+        FROM economics
+        GROUP BY city
+        ORDER BY city_rank"
+3,Share of night orders,"total_orders: 173726, night_orders: 29343, night_share_pct: 16.89","SELECT
+            COUNT(*) AS total_orders,
+            COUNT(*) FILTER (
+                WHERE is_night
+            ) AS night_orders,
+            ROUND(
+                100.0 * COUNT(*) FILTER (
+                    WHERE is_night
+                ) / COUNT(*),
+                2
+            ) AS night_share_pct
+        FROM economics"
+4,Average order value by hour band,"hour_band: Day, aov: 575.3 | hour_band: Night, aov: 475.08","SELECT
+            hour_band,
+            ROUND(AVG(gmv), 2) AS aov
+        FROM economics
+        GROUP BY hour_band
+        ORDER BY hour_band"
+5,On-time delivery percentage,"hour_band: Day, on_time_pct: 66.58 | hour_band: Night, on_time_pct: 80.31","SELECT
+            hour_band,
+            ROUND(
+                AVG(CAST(on_time AS INTEGER))
+                * 100,
+                2
+            ) AS on_time_pct
+        FROM economics
+        GROUP BY hour_band
+        ORDER BY hour_band"
+6,Contribution margin per order,"hour_band: Day, orders: 144383, margin_per_order: 97.17 | hour_band: Night, orders: 29343, margin_per_order: -21.52","WITH band AS (
+            SELECT
+                hour_band,
+                COUNT(*) AS orders,
+                SUM(contribution_margin) AS cm
+            FROM economics
+            GROUP BY hour_band
+        ),
+        idle AS (
+            SELECT
+                SUM(idle_store_cost) AS idle_cost
+            FROM store_calendar
+        )
+        SELECT
+            hour_band,
+            orders,
+            ROUND(
+                (
+                    cm - CASE
+                        WHEN hour_band = 'Night'
+                        THEN idle_cost
+                        ELSE 0
+                    END
+                ) / orders,
+                2
+            ) AS margin_per_order
+        FROM band
+        CROSS JOIN idle
+        ORDER BY hour_band"
+7,Worst-performing night city,"city: Hyderabad, orders: 5061, margin_per_order: -52.14","WITH city_margin AS (
+            SELECT
+                city,
+                COUNT(*) AS orders,
+                SUM(contribution_margin) AS cm
+            FROM economics
+            WHERE is_night
+            GROUP BY city
+        ),
+        idle AS (
+            SELECT
+                city,
+                SUM(idle_store_cost) AS idle_cost
+            FROM store_calendar
+            GROUP BY city
+        )
+        SELECT
+            c.city,
+            c.orders,
+            ROUND(
+                (
+                    c.cm - COALESCE(i.idle_cost, 0)
+                ) / c.orders,
+                2
+            ) AS margin_per_order
+        FROM city_margin c
+        LEFT JOIN idle i
+            ON c.city = i.city
+        ORDER BY margin_per_order
+        LIMIT 1"
+8,Night customer repeat rate,"night_customers: 8968, repeat_customers: 7687, repeat_rate_pct: 85.72","WITH customer_orders AS (
+            SELECT
+                customer_id,
+                COUNT(*) AS night_orders
+            FROM economics
+            WHERE is_night
+            GROUP BY customer_id
+        )
+        SELECT
+            COUNT(*) AS night_customers,
+            COUNT(*) FILTER (
+                WHERE night_orders >= 2
+            ) AS repeat_customers,
+            ROUND(
+                100.0 * COUNT(*) FILTER (
+                    WHERE night_orders >= 2
+                ) / COUNT(*),
+                2
+            ) AS repeat_rate_pct
+        FROM customer_orders"
+9,Refund rate by hour band,"hour_band: Day, refund_rate_pct: 1.81 | hour_band: Night, refund_rate_pct: 2.72","SELECT
+            hour_band,
+            ROUND(
+                SUM(refund_gmv) * 100.0
+                / NULLIF(SUM(gmv), 0),
+                2
+            ) AS refund_rate_pct
+        FROM economics
+        GROUP BY hour_band
+        ORDER BY hour_band"
+10,Duplicate order rows removed,duplicates_removed: 3702,"SELECT
+            COUNT(*) - COUNT(DISTINCT order_id)
+                AS duplicates_removed
+        FROM raw_orders"
+11,Raw UTC timestamp rows,utc_rows: 102224,"SELECT
+            COUNT(*) AS utc_rows
+        FROM raw_orders
+        WHERE CAST(created_at AS VARCHAR)
+            LIKE '%Z'"
+12,Experiment frequency and relative lift,"experiment_group: control, assigned_users: 20902, night_orders: 13589, orders_per_user: 0.6501, lift_vs_control_pct: 0.0 | experiment_group: free_delivery, assigned_users: 21098, night_orders: 15754, orders_per_user: 0.7467, lift_vs_control_pct: 14.85","WITH user_counts AS (
+            SELECT
+                experiment_group,
+                COUNT(DISTINCT customer_id)
+                    AS assigned_users
+            FROM assignments
+            GROUP BY experiment_group
+        ),
+        order_counts AS (
+            SELECT
+                experiment_group,
+                COUNT(*) AS night_orders
+            FROM economics
+            WHERE is_night
+            GROUP BY experiment_group
+        ),
+        rates AS (
+            SELECT
+                u.experiment_group,
+                u.assigned_users,
+                COALESCE(o.night_orders, 0)
+                    AS night_orders,
+                COALESCE(o.night_orders, 0)
+                    * 1.0 / u.assigned_users
+                    AS orders_per_user
+            FROM user_counts u
+            LEFT JOIN order_counts o
+                ON u.experiment_group =
+                   o.experiment_group
+        )
+        SELECT
+            experiment_group,
+            assigned_users,
+            night_orders,
+            ROUND(orders_per_user, 4)
+                AS orders_per_user,
+            ROUND(
+                100.0 * (
+                    orders_per_user /
+                    NULLIF(
+                        (
+                            SELECT orders_per_user
+                            FROM rates
+                            WHERE experiment_group =
+                                'control'
+                        ), 0
+                    ) - 1
+                ), 2
+            ) AS lift_vs_control_pct
+        FROM rates
+        ORDER BY experiment_group"

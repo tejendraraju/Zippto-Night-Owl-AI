@@ -1,0 +1,35 @@
+# Virtual environment
+.venv/
+venv/
+
+# Python cache
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Secrets and credentials
+.env
+.env.*
+.streamlit/secrets.toml
+*.pem
+*.key
+
+# IDE settings
+.vscode/
+
+# Temporary files
+*.tmp
+*.log
+project_info.txt
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Local databases
+*.duckdb
+*.duckdb.wal
+
+# Protect dataset until publishing permission is verified
+data/raw/
+data/processed/

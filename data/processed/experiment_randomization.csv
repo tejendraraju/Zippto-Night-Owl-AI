@@ -1,0 +1,4 @@
+test,p_value,description,balance_flag
+Sample ratio mismatch,0.33887923920748797,Expected 50:50 assignment,No significant imbalance detected
+City distribution balance,0.49248947810412347,Chi-square independence test,No significant imbalance detected
+Pre-launch order balance,0.8256813902954209,Customer-level Welch t-test,No significant imbalance detected

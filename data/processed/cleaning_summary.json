@@ -1,0 +1,12 @@
+{
+    "raw_rows": 340249,
+    "cleaned_delivered_orders": 316981,
+    "duplicate_rows_removed": 3702,
+    "utc_rows_converted": 102224,
+    "test_orders_removed": 900,
+    "city_rows_corrected": 102359,
+    "refund_rows": 10005,
+    "unmatched_refund_rows": 0,
+    "since_launch_orders": 173726,
+    "validation_status": "PASSED"
+}
